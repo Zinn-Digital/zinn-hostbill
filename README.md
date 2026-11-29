@@ -30,11 +30,24 @@ create, suspend, unsuspend, terminate, single sign-on and a real connection test
 
 ## The API key
 
-The same **eleven** permissions the WHMCS module needs — see
-[`../README.md`](../README.md#the-api-key). ⛔ `org.create` is one of them and this page said
-"six" until 2026-08-31: without it, Test connection passes and the first order answers `403`
-(D17361). ⛔ Do not grant `reseller.manage` to an integration; `reseller.provision` is the key
-that exists so you do not have to.
+Exactly **six** permissions, the module's own list in [`api-permissions.json`](api-permissions.json)
+(every call it makes and what each needs; the WHMCS module needs ten because it also has the
+cache, backup, password and PHP buttons, and HostBill's module does not):
+
+| Permission           | Why                                                    |
+| -------------------- | ------------------------------------------------------ |
+| `org.create`         | **Create a client account on the first order.**        |
+| `sites.create`       | Provision a site.                                      |
+| `sites.view`         | Checked by the terminate call, with `sites.delete`.    |
+| `sites.delete`       | Terminate.                                             |
+| `reseller.view`      | Test connection and read a service's usage.            |
+| `reseller.provision` | Suspend, release, sign a client in and set their plan. |
+
+⛔ `org.create` is one of them and this page said "six" without it until 2026-08-31, then
+"eleven" (copying WHMCS's list, with a permission that does not exist) until P7-206: without
+`org.create`, Test connection passes and the first order answers `403` (D17361). ⛔ Do not grant
+`reseller.manage` to an integration; `reseller.provision` is the key that exists so you do not
+have to.
 
 ## Licence
 
