@@ -364,7 +364,9 @@ class zinn extends HostingModule
     }
 
     /**
-     * Test the connection with a real call.
+     * Test the connection with real calls (P7-212): will an order work (`can_sell`, with
+     * the reason), and does the key hold every permission this module uses (its own
+     * permissions from `GET /v1/api-keys/current` against `api-permissions.json`).
      *
      * @return bool
      */
@@ -372,9 +374,10 @@ class zinn extends HostingModule
     {
         try {
             $program = $this->zinnClient()->get('/v1/reseller/program');
-            $status = (string) ($program['status'] ?? '');
-            if ($status !== 'active') {
-                $this->addError('Connected, but your reseller programme is "' . $status . '".');
+            $key = $this->zinnClient()->get('/v1/api-keys/current');
+            $problem = self::connectionProblem($program, $key, self::neededPermissions());
+            if ($problem !== '') {
+                $this->addError($problem);
                 return false;
             }
             return true;
@@ -382,6 +385,76 @@ class zinn extends HostingModule
             $this->addError($e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * The permissions this module uses, read from `api-permissions.json` (P7-206).
+     *
+     * @param string $file Path to the list; defaults to the copy beside this file.
+     * @return list<string>|null Null when the list is missing or unreadable.
+     */
+    public static function neededPermissions(string $file = ''): ?array
+    {
+        $file = $file !== '' ? $file : __DIR__ . '/api-permissions.json';
+        if (!is_file($file)) {
+            return null;
+        }
+        $listing = json_decode((string) file_get_contents($file), true);
+        if (!is_array($listing) || !isset($listing['calls']) || !is_array($listing['calls'])) {
+            return null;
+        }
+        $needed = [];
+        foreach ($listing['calls'] as $call) {
+            foreach ((array) ($call['needs'] ?? []) as $permission) {
+                $needed[(string) $permission] = true;
+            }
+        }
+        $names = array_keys($needed);
+        sort($names);
+        return $names;
+    }
+
+    /**
+     * What is wrong with the connection, in words the reseller can act on; '' when nothing.
+     *
+     * @param array<string,mixed> $program `GET /v1/reseller/program`.
+     * @param array<string,mixed> $key     `GET /v1/api-keys/current`.
+     * @param list<string>|null   $needed  The module's permission list, or null if missing.
+     * @return string
+     */
+    public static function connectionProblem(array $program, array $key, ?array $needed): string
+    {
+        $problems = [];
+        if (empty($program['can_sell'])) {
+            $status = (string) ($program['status'] ?? '');
+            $reason = (string) ($program['pending_reason'] ?? '');
+            $why = [
+                'email_unverified' => 'Confirm your e-mail address in your Zinn dashboard.',
+                'org_inactive' => 'Your Zinn account is not active.',
+                'not_top_level' => 'This key belongs to an account that sits under another reseller;'
+                    . ' use a key from your own top-level account.',
+            ];
+            $text = 'Your reseller programme is "' . $status . '", so it cannot sell yet.';
+            if (isset($why[$reason])) {
+                $text .= ' ' . $why[$reason];
+            } elseif ($status === 'suspended') {
+                $text .= ' Contact Zinn support.';
+            }
+            $problems[] = $text;
+        }
+        if ($needed === null) {
+            $problems[] = 'The module\'s permission list (api-permissions.json) is missing from its folder,'
+                . ' so the key\'s permissions could not be checked. Re-upload the module.';
+        } else {
+            $have = array_map('strval', (array) ($key['scopes'] ?? []));
+            $missing = array_values(array_diff($needed, $have));
+            if ($missing !== []) {
+                $problems[] = 'This API key is missing ' . count($missing) . ' permission'
+                    . (count($missing) === 1 ? '' : 's') . ' the module uses: ' . implode(', ', $missing)
+                    . '. Create a key that has them in your Zinn dashboard (Settings, API keys).';
+            }
+        }
+        return $problems === [] ? '' : 'Connected, but orders will fail. ' . implode(' ', $problems);
     }
 
     /**

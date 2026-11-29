@@ -2,6 +2,11 @@
   "$comment": "P7-206: the ONE list of what the HostBill module asks of its API key: every platform call it makes and the permissions the engine's view enforces on it. engine/engine/api/tests/test_p7206_module_permission_lists.py checks it against every call site in the module's PHP, against the permissions the real views require (resolved at test time, never typed), and against the README tables, the KB articles, the /integrations pages and their message catalogue. Add a call here in the same change that adds it to the code.",
   "calls": [
     {
+      "method": "GET",
+      "path": "/v1/api-keys/current",
+      "needs": []
+    },
+    {
       "method": "POST",
       "path": "/v1/orgs",
       "needs": ["org.create"]

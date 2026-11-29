@@ -22,7 +22,8 @@ create, suspend, unsuspend, terminate, single sign-on and a real connection test
      until 2026-08-31 (D17360).
    - **Application** (optional) — only for the `one_click` and `headless_cms` stacks.
    - **PHP version** (optional) — e.g. `8.3`; empty takes the line's default.
-4. Press **Test connection**. It makes a real call and reports what the platform said.
+4. Press **Test connection**. It makes real calls and reports what the platform said: whether
+   your reseller programme can sell (and why not), and every permission your key lacks.
    ⭐ **It cannot tell you whether an order will succeed** — it reads your programme and
    provisions nothing. In particular it passes happily when your reseller plan has no site
    allowance, and the first order is then refused with _"This organization has no hosting
@@ -45,7 +46,8 @@ cache, backup, password and PHP buttons, and HostBill's module does not):
 
 ⛔ `org.create` is one of them and this page said "six" without it until 2026-08-31, then
 "eleven" (copying WHMCS's list, with a permission that does not exist) until P7-206: without
-`org.create`, Test connection passes and the first order answers `403` (D17361). ⛔ Do not grant
+`org.create`, the first order answers `403` (D17361); Test connection names any missing
+permission (P7-212). ⛔ Do not grant
 `reseller.manage` to an integration; `reseller.provision` is the key that exists so you do not
 have to.
 
