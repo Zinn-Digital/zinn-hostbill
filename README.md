@@ -51,6 +51,21 @@ permission (P7-212). ⛔ Do not grant
 `reseller.manage` to an integration; `reseller.provision` is the key that exists so you do not
 have to.
 
+## Usage sync (not provided yet, and why)
+
+The WHMCS module writes disk and bandwidth back into WHMCS (`zinn_UsageUpdate`). This module does
+not, and nothing in it pretends to. Checked 2026-12-08 against HostBill's public documentation:
+
+- Hooks (`hooks.hostbillapp.com`): `after_cronrun` fires every 5 minutes and hook files live in
+  `includes/extend/hooks`. There is no usage or metrics hook.
+- Admin API (`api.hostbillapp.com`): there is no endpoint that writes disk or bandwidth onto an account.
+- Account Metrics ("Quotas" tab, cron task "Update accounts metrics") is the HostBill feature that
+  stores usage, but the module-side interface for it is not in the public documentation. HostBill
+  keeps the module SDK docs behind its client login.
+
+Until that SDK page is read from a licensed HostBill, a usage writer would be a guess at a vendor
+API, so none ships. Usage is in the Zinn dashboard and in `GET /v1/reseller/services/{id}`.
+
 ## Licence
 
 GPL-2.0-or-later. Author: Neil Lock — CEO, Zinn Digital® Ltd — <https://zinndigital.com>
