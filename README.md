@@ -20,6 +20,11 @@ create, suspend, unsuspend, terminate, single sign-on and a real connection test
    - **Stack** — what gets built. Defaults to `wordpress`. ⛔ **Required by the platform**:
      an order that names no stack is refused, which is what this module did on every order
      until 2026-08-31 (D17360).
+   - **Package** — REQUIRED: your package, what the client may use (`GET /v1/reseller/prices`
+     lists yours). An order without one is refused with the fix; a client with no package can
+     create nothing and is told "your provider has not set up a plan for you yet". Hosting is
+     inside your flat reseller fee, so a package adds no wholesale hosting line and there is
+     no billing interval to set (P7-211). Changing a package touches no card.
    - **Application** (optional) — only for the `one_click` and `headless_cms` stacks.
    - **PHP version** (optional) — e.g. `8.3`; empty takes the line's default.
 4. Press **Test connection**. It makes real calls and reports what the platform said: whether

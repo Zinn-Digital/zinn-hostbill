@@ -111,16 +111,13 @@ class zinn extends HostingModule
         ],
         // ⛔⛔ REQUIRED. An order without it is refused rather than provisioned — see
         // `clientPlan()` for what a site with no plan costs (D17700).
+        // ⚖️ P7-211 ([A206] [A241] [A267]): the reseller's own PACKAGE, i.e. what the client
+        // may use. Hosting is in the reseller's flat fee, so the old billing interval option
+        // priced nothing and is gone. The key stays `plan_code` so products keep their package.
         'plan_code' => [
-            'name' => 'Plan code',
+            'name' => 'Package',
             'value' => '',
             'type' => 'input',
-        ],
-        'billing_interval' => [
-            'name' => 'Billing interval',
-            'value' => 'monthly',
-            'type' => 'select',
-            'options' => ['annual', 'monthly'],
         ],
     ];
 
@@ -202,17 +199,16 @@ class zinn extends HostingModule
         $planCode = trim((string) ($this->options['plan_code']['value'] ?? ''));
         if ($planCode === '') {
             throw new RuntimeException(
-                'This product has no Zinn plan code, so the order was not provisioned. Set '
-                . '"Plan code" on the product to one of the plans from '
-                . 'GET /v1/reseller/prices. Provisioning without it would create hosting that '
-                . 'carries no plan — you would not be invoiced for it and the client would '
-                . 'get no allowances.'
+                'This product has no Zinn package, so the order was not provisioned. Set '
+                . '"Package" on the product to one of the packages from '
+                . 'GET /v1/reseller/prices. A client with no package can create nothing: they '
+                . 'would see "your provider has not set up a plan for you yet".'
             );
         }
-        $interval = trim((string) ($this->options['billing_interval']['value'] ?? '')) ?: 'monthly';
+        // ⚖️ P7-211 [A241]: no interval; hosting is in the reseller's flat fee.
         $plan = $client->post(
             '/v1/reseller/clients/' . rawurlencode($orgId) . '/plan',
-            ['plan_code' => $planCode, 'interval' => $interval],
+            ['plan_code' => $planCode],
             'hostbill-plan-' . $orgId . '-' . $planCode
         );
         $subscriptionId = trim((string) ($plan['subscription_id'] ?? ''));
