@@ -28,6 +28,13 @@ declare(strict_types=1);
 class ZinnHostBillClient
 {
     /**
+     * The release this copy belongs to. The build (scripts/build-integration-zips.py)
+     * stamps the release version here, so the User-Agent tells us which module version
+     * a panel runs. A source checkout says 'dev'.
+     */
+    public const MODULE_VERSION = 'dev';
+
+    /**
      * Seconds to wait for the API.
      */
     public const TIMEOUT = 20;
@@ -223,7 +230,7 @@ class ZinnHostBillClient
         $headers = [
             'Authorization: Bearer ' . $this->key,
             'Accept: application/json',
-            'User-Agent: ZinnHostBill/1.0',
+            'User-Agent: ZinnHostBill/' . self::MODULE_VERSION,
         ];
         if ($hasBody) {
             $headers[] = 'Content-Type: application/json';
