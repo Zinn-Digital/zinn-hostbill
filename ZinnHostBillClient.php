@@ -425,4 +425,141 @@ class ZinnHostBillClient
             );
         }
     }
+
+    /**
+     * P7-222: check that a webhook POST really came from Zinn Digital, and is fresh.
+     *
+     * Every delivery carries `X-Zinn-Signature: sha256=<hex HMAC-SHA256 over
+     * "<X-Zinn-Timestamp>.<raw body>">`, `X-Zinn-Timestamp` (unix seconds), `X-Zinn-Delivery`
+     * (`<subscription id>:<event id>`, the same on every retry) and `X-Zinn-Event`. The secret
+     * is the one shown ONCE when the subscription was created. Pass the RAW body exactly as
+     * received, never a re-encoded one. Same contract as `ZinnProvisioning::verifyWebhook`.
+     *
+     * @param string               $rawBody       The request body, byte for byte.
+     * @param array<string,string> $headers       Request headers (any case).
+     * @param string               $secret        The subscription's signing secret.
+     * @param int                  $maxAgeSeconds Reject deliveries older (or further ahead) than this.
+     * @param int|null             $now           Unix time to check against (tests only).
+     */
+    public static function verifyWebhook(
+        string $rawBody,
+        array $headers,
+        string $secret,
+        int $maxAgeSeconds = 300,
+        ?int $now = null
+    ): bool {
+        if ($secret === '') {
+            return false;
+        }
+        $lower = [];
+        foreach ($headers as $name => $value) {
+            $lower[strtolower((string) $name)] = is_array($value) ? (string) reset($value) : (string) $value;
+        }
+        $timestamp = $lower['x-zinn-timestamp'] ?? '';
+        $signature = $lower['x-zinn-signature'] ?? '';
+        if (!ctype_digit($timestamp)) {
+            return false;
+        }
+        $now = $now ?? time();
+        if (abs($now - (int) $timestamp) > $maxAgeSeconds) {
+            return false;
+        }
+        $expected = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $rawBody, $secret);
+        return hash_equals($expected, $signature);
+    }
+
+    /**
+     * P7-222: the event inside one verified webhook body (D105310).
+     *
+     * Every POST is our envelope `{id, type, topic, org_id, subject, text, html, data}` and the
+     * reseller event is its `data`: `{id, type, occurred_at, data: {service_id, status, ...}}`.
+     * Read the service from `webhookEvent($body)['data']`, never from the envelope. A bare
+     * event comes back as it is; the verify delivery (no inner `data`) keeps the envelope.
+     *
+     * @param array<string,mixed> $body The decoded body.
+     * @return array<string,mixed>
+     */
+    public static function webhookEvent(array $body): array
+    {
+        $inner = $body['data'] ?? null;
+        if (is_array($inner) && is_string($inner['type'] ?? null) && is_array($inner['data'] ?? null)) {
+            return $inner;
+        }
+        return $body;
+    }
+
+    /**
+     * P7-222: the panel status one event asks for, or null when it asks for no change.
+     *
+     * The payload's `status` decides; the event type is the fallback when it carries none.
+     * A service in a locked status (a billing decision made in the panel: cancelled, fraud)
+     * is never changed, and a service in the final status is never brought back.
+     *
+     * @param array<string,mixed>  $event         webhookEvent() of the body.
+     * @param string               $currentStatus The panel service's status now.
+     * @param array<string,string> $statusMap     Site status => panel status.
+     * @param list<string>         $locked        Panel statuses a delivery never changes.
+     * @param string               $final         The panel's terminal status.
+     */
+    public static function webhookPlan(
+        array $event,
+        string $currentStatus,
+        array $statusMap,
+        array $locked,
+        string $final
+    ): ?string {
+        if (in_array($currentStatus, $locked, true)) {
+            return null;
+        }
+        $data = is_array($event['data'] ?? null) ? $event['data'] : [];
+        $site = is_string($data['status'] ?? null) ? $data['status'] : '';
+        if (!isset($statusMap[$site])) {
+            $byType = [
+                'site.deployed' => 'active',
+                'site.reactivated' => 'active',
+                'site.provisioning_held' => 'pending',
+                'site.suspended' => 'suspended',
+                'site.restricted' => 'restricted',
+                'site.quarantined' => 'quarantined',
+                'site.deleted' => 'deleted',
+            ];
+            $site = $byType[is_string($event['type'] ?? null) ? $event['type'] : ''] ?? '';
+        }
+        if (!isset($statusMap[$site])) {
+            return null;
+        }
+        $target = $statusMap[$site];
+        if ($currentStatus === $final && $target !== $final) {
+            return null;
+        }
+        return $target === $currentStatus ? null : $target;
+    }
+
+    /**
+     * P7-222: whether an event is newer than the last one applied to the service.
+     *
+     * Deliveries can arrive out of order (a retry lands after a later event); an older one
+     * must never undo a newer one. Compared to the microsecond, as the platform sends them.
+     */
+    public static function webhookIsNewer(string $occurredAt, ?string $lastApplied): bool
+    {
+        $new = self::webhookInstant($occurredAt);
+        if ($new === null) {
+            return false;
+        }
+        $old = self::webhookInstant((string) $lastApplied);
+        return $old === null || $new > $old;
+    }
+
+    private static function webhookInstant(string $value): ?\DateTimeImmutable
+    {
+        if ($value === '') {
+            return null;
+        }
+        try {
+            return new \DateTimeImmutable($value);
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
 }
