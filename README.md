@@ -29,9 +29,10 @@ create, suspend, unsuspend, terminate, single sign-on and a real connection test
    - **PHP version** (optional) — e.g. `8.3`; empty takes the line's default.
 4. Press **Test connection**. It makes real calls and reports what the platform said: whether
    your reseller programme can sell (and why not), and every permission your key lacks.
-   ⭐ **It cannot tell you whether an order will succeed** — it reads your programme and
-   provisions nothing. In particular it passes happily when you hold no reseller plan yet,
-   and the first order is then refused with _"This organization has no hosting plan"_.
+   ⭐ **It tells you when you hold no reseller plan yet** (P7-212, `has_hosting_plan` on
+   `GET /v1/reseller/program`), the case whose first order is refused with _"This organization
+   has no hosting plan"_. It provisions nothing, so it checks your programme, plan and key, not
+   the order itself.
 
 ## The API key
 
