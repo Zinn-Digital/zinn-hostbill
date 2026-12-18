@@ -27,6 +27,16 @@
       "needs": ["reseller.view"]
     },
     {
+      "method": "GET",
+      "path": "/v1/reseller/services/{}/package",
+      "needs": ["reseller.view"]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/reseller/services/{}/package",
+      "needs": ["reseller.provision"]
+    },
+    {
       "method": "POST",
       "path": "/v1/reseller/services/{}/sso",
       "needs": ["reseller.provision"]
@@ -50,6 +60,26 @@
       "method": "DELETE",
       "path": "/v1/sites/{}",
       "needs": ["sites.delete", "sites.view"]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/sites/{}/php-version",
+      "needs": ["sites.view"]
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/sites/{}/php-version",
+      "needs": ["hosting.php.manage"]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/sites/{}/wordpress/users",
+      "needs": ["sites.panel_access", "sites.view"]
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/sites/{}/wordpress/users/{}/password",
+      "needs": ["sites.panel_access", "sites.view"]
     }
   ]
 }

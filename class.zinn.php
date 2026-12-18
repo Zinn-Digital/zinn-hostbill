@@ -44,14 +44,14 @@ class zinn extends HostingModule
     // ⚖️ docs/203 §8: the ® on every occurrence of the mark in customer-facing copy. A
     // reseller's HostBill module list is customer-facing, and `/kb/billing-panel-modules`
     // quotes this exact string as the entry to activate.
-    public $modname = "Zinn Digital\u{00AE}";
+    protected $modname = "Zinn Digital\u{00AE}";
 
     /**
      * Module version.
      *
      * @var string
      */
-    public $version = '1.0.0';
+    protected $version = '1.1.0';
 
     /**
      * Connection details HostBill collects on the server entry.
@@ -61,25 +61,49 @@ class zinn extends HostingModule
      *
      * @var array<string,array<string,mixed>>
      */
-    public $serverFields = [
-        'hostname' => [
-            'name' => 'API address',
-            'type' => 'input',
-            'default' => 'https://api.zinndigital.com',
-        ],
-        'password' => [
-            'name' => 'API key',
-            'type' => 'password',
-            'default' => '',
-        ],
+    protected $serverFields = [
+        'hostname' => true, 'username' => false, 'password' => true, 'field1' => false, 'field2' => false,
+        'ip' => false, 'maxaccounts' => false, 'status_url' => false, 'ssl' => false, 'nameservers' => false,
     ];
+
+    /**
+     * What each shown server field holds.
+     *
+     * @var array<string,string>
+     */
+    protected $serverFieldsDescription = [
+        'hostname' => 'API address (https://api.zinndigital.com)',
+        'password' => 'Zinn API key (Settings, API keys in your Zinn dashboard)',
+    ];
+
+    /**
+     * Per-account values HostBill stores and hands back on every later call.
+     *
+     * ⛔ `username` holds the Zinn site id and `zinn_org` the Zinn client org the account was
+     * created under. Each HostBill account is its own Zinn client org, so two accounts of one
+     * HostBill client on different packages never share (or overwrite) one plan.
+     *
+     * @var array<string,array<string,mixed>>
+     */
+    protected $details = [
+        'username' => ['name' => 'Zinn site id', 'value' => false, 'type' => 'input', 'default' => false],
+        'zinn_org' => ['name' => 'Zinn client org', 'value' => false, 'type' => 'input', 'default' => false],
+        'domain' => ['name' => 'domain', 'value' => false, 'type' => 'input', 'default' => false],
+    ];
+
+    /**
+     * Connection values from connect().
+     *
+     * @var array{host:string,key:string}
+     */
+    private $zinnConnection = ['host' => '', 'key' => ''];
 
     /**
      * Per-product options.
      *
      * @var array<string,array<string,mixed>>
      */
-    public $options = [
+    protected $options = [
         'product_line' => [
             'name' => 'Product line',
             'value' => 'mainstream',
@@ -221,18 +245,32 @@ class zinn extends HostingModule
         return $subscriptionId;
     }
 
-    public function createAccount(): bool
+    /**
+     * HostBill calls this before any other method, with the server entry's values.
+     *
+     * @param array<string,mixed> $connect Server details from Settings, Apps.
+     * @return void
+     */
+    public function connect($connect)
+    {
+        $this->zinnConnection = [
+            'host' => trim((string) ($connect['host'] ?? $connect['hostname'] ?? '')),
+            'key' => (string) ($connect['password'] ?? ''),
+        ];
+    }
+
+    public function Create()
     {
         try {
             $client = $this->zinnClient();
-            $accountId = (string) $this->details['id'];
+            $accountId = (string) ($this->account_details['id'] ?? '');
 
             if ($this->zinnSiteId() !== '') {
                 return true; // Already provisioned — never a second site.
             }
 
             $orgId = $this->zinnClientOrg($client);
-            $domain = strtolower(trim((string) $this->details['domain']));
+            $domain = strtolower(trim((string) ($this->details['domain']['value'] ?? $this->account_details['domain'] ?? '')));
             if ($domain === '') {
                 $this->addError('This account has no domain, so there is nothing to provision.');
                 return false;
@@ -255,7 +293,7 @@ class zinn extends HostingModule
                 $this->addError('The hosting platform did not return a site.');
                 return false;
             }
-            $this->setDetail('username', (string) $site['id']);
+            $this->details['username']['value'] = (string) $site['id'];
             return true;
         } catch (Throwable $e) {
             $this->addError($e->getMessage());
@@ -268,11 +306,11 @@ class zinn extends HostingModule
      *
      * @return bool
      */
-    public function suspendAccount(): bool
+    public function Suspend()
     {
         return $this->zinnCall(
             '/v1/reseller/services/' . rawurlencode($this->zinnRequireSiteId()) . '/suspend',
-            ['reason' => 'HostBill account #' . $this->details['id']]
+            ['reason' => 'HostBill account #' . (string) ($this->account_details['id'] ?? '')]
         );
     }
 
@@ -284,7 +322,7 @@ class zinn extends HostingModule
      *
      * @return bool
      */
-    public function unsuspendAccount(): bool
+    public function Unsuspend()
     {
         return $this->zinnCall(
             '/v1/reseller/services/' . rawurlencode($this->zinnRequireSiteId()) . '/unsuspend',
@@ -297,7 +335,7 @@ class zinn extends HostingModule
      *
      * @return bool
      */
-    public function terminateAccount(): bool
+    public function Terminate()
     {
         try {
             $site = $this->zinnRequireSiteId();
@@ -317,7 +355,7 @@ class zinn extends HostingModule
                 }
                 // Gone already, or never ours — nothing left to terminate. Reporting failure
                 // would leave a cancelled account stuck in the panel's queue for ever.
-                $this->setDetail('username', '');
+                $this->details['username']['value'] = '';
                 return true;
             }
             $domain = trim((string) ($row['primary_domain'] ?? ''));
@@ -332,12 +370,138 @@ class zinn extends HostingModule
             // ⛔ The id goes with the site (D18632): the panel keeps the account row, so
             // re-activating a returning client presses Create on it — and a dead id left in
             // place makes create's own "already provisioned" guard fire and provision nothing.
-            $this->setDetail('username', '');
+            $this->details['username']['value'] = '';
             return true;
         } catch (Throwable $e) {
             $this->addError($e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Upgrade or downgrade: HostBill's "Change package" on an existing account.
+     *
+     * ⛔ Compared against the PLATFORM's current plan, read back first (the same rule as the
+     * WHMCS module): HostBill hands the NEW product's options only, and a diff against
+     * remembered state would re-apply a value support had changed by hand. The package moves
+     * BEFORE the PHP version, so a refused downgrade never leaves a runtime the old plan lacks.
+     * The reseller is not charged here: HostBill bills its client, we bill the reseller's
+     * wholesale statement.
+     *
+     * @return bool
+     */
+    public function ChangePackage()
+    {
+        try {
+            $site = $this->zinnRequireSiteId();
+            $client = $this->zinnClient();
+            $planCode = trim((string) ($this->options['plan_code']['value'] ?? ''));
+            if ($planCode !== '') {
+                $current = $client->get('/v1/reseller/services/' . rawurlencode($site) . '/package', []);
+                if (trim((string) ($current['current_plan_code'] ?? '')) !== $planCode) {
+                    $client->post('/v1/reseller/services/' . rawurlencode($site) . '/package', ['plan_code' => $planCode], 'hostbill-package-' . $site . '-' . $planCode);
+                }
+            }
+            $phpVersion = trim((string) ($this->options['php_version']['value'] ?? ''));
+            if ($phpVersion !== '') {
+                $phpPath = '/v1/sites/' . rawurlencode($site) . '/php-version';
+                $live = $client->get($phpPath, []);
+                if (trim((string) ($live['php_version'] ?? '')) !== $phpVersion) {
+                    $client->put($phpPath, ['php_version' => $phpVersion]);
+                }
+            }
+            return true;
+        } catch (Throwable $e) {
+            $this->addError($e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Set the WordPress administrator's password: HostBill's "Change password".
+     *
+     * ⛔ The administrator is resolved from the platform, never assumed to be user 1. A stack
+     * with no application account (php, static) is refused by name: Zinn hosting is signed
+     * into by single sign-on, there is no service password to change.
+     *
+     * @param string $newpassword The new password HostBill collected.
+     * @return bool
+     */
+    public function ChangePassword($newpassword)
+    {
+        try {
+            $password = (string) $newpassword;
+            if ($password === '') {
+                $this->addError('No new password was supplied, so nothing was changed.');
+                return false;
+            }
+            $base = '/v1/sites/' . rawurlencode($this->zinnRequireSiteId());
+            $client = $this->zinnClient();
+            $users = $client->get($base . '/wordpress/users', []);
+            foreach (($users['data'] ?? []) as $user) {
+                $roles = $user['roles'] ?? [];
+                if (is_array($roles) && in_array('administrator', $roles, true)) {
+                    $client->put(
+                        $base . '/wordpress/users/' . rawurlencode((string) $user['id']) . '/password',
+                        ['password' => $password]
+                    );
+                    return true;
+                }
+            }
+            $this->addError(
+                'This account has no WordPress administrator, so there is no password to change. '
+                . 'Zinn hosting is signed into with the hosting panel login instead.'
+            );
+            return false;
+        } catch (Throwable $e) {
+            $this->addError($e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Usage and status for HostBill's account synchronisation.
+     *
+     * Disk and bandwidth come back in MB (HostBill's unit), from the same service read the WHMCS
+     * usage update uses. `suspended` follows the platform, so an account Zinn restricted shows
+     * as suspended in HostBill too. An unreadable service returns [] with the reason as an error:
+     * an empty sync never reads as "zero usage".
+     *
+     * @return array<string,int|bool>
+     */
+    public function getSynchInfo()
+    {
+        try {
+            $row = $this->zinnClient()->get(
+                '/v1/reseller/services/' . rawurlencode($this->zinnRequireSiteId()),
+                []
+            );
+            return self::synchInfoFrom($row);
+        } catch (Throwable $e) {
+            $this->addError($e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Pure mapping of one `GET /v1/reseller/services/{id}` row to HostBill's sync keys.
+     *
+     * @param array<string,mixed> $row Service row.
+     * @return array<string,int|bool>
+     */
+    public static function synchInfoFrom(array $row): array
+    {
+        $out = [];
+        foreach (['disk_used_bytes' => 'disk_usage', 'bandwidth_used_bytes' => 'bw_usage'] as $from => $to) {
+            if (isset($row[$from]) && is_numeric($row[$from])) {
+                $out[$to] = (int) round(((int) $row[$from]) / 1048576);
+            }
+        }
+        $status = (string) ($row['status'] ?? '');
+        if ($status !== '') {
+            $out['suspended'] = in_array($status, ['suspended', 'restricted', 'quarantined'], true);
+        }
+        return $out;
     }
 
     /**
@@ -366,7 +530,7 @@ class zinn extends HostingModule
      *
      * @return bool
      */
-    public function testConnection(): bool
+    public function testConnection()
     {
         try {
             $program = $this->zinnClient()->get('/v1/reseller/program');
@@ -476,11 +640,11 @@ class zinn extends HostingModule
      *
      * @return ZinnHostBillClient
      */
-    private function zinnClient(): ZinnHostBillClient
+    protected function zinnClient(): ZinnHostBillClient
     {
         return new ZinnHostBillClient(
-            (string) ($this->server['hostname'] ?? ''),
-            (string) ($this->server['password'] ?? '')
+            $this->zinnConnection['host'],
+            $this->zinnConnection['key']
         );
     }
 
@@ -505,7 +669,7 @@ class zinn extends HostingModule
      */
     private function zinnSiteId(): string
     {
-        $value = trim((string) ($this->details['username'] ?? ''));
+        $value = trim((string) ($this->details['username']['value'] ?? ''));
         return self::isSiteId($value) ? $value : '';
     }
 
@@ -550,26 +714,27 @@ class zinn extends HostingModule
      */
     private function zinnClientOrg(ZinnHostBillClient $client): string
     {
-        $clientId = (int) ($this->details['client_id'] ?? 0);
-        $existing = trim((string) $this->getClientMeta($clientId, 'zinn_org_id'));
-        if ($existing !== '') {
+        $existing = trim((string) ($this->details['zinn_org']['value'] ?? ''));
+        if (self::isSiteId($existing)) {
             return $existing;
         }
-        $name = trim((string) ($this->client['companyname'] ?? ''));
+        $accountId = (string) ($this->account_details['id'] ?? '');
+        $data = is_array($this->client_data) ? $this->client_data : [];
+        $name = trim((string) ($data['companyname'] ?? ''));
         if ($name === '') {
-            $name = trim(($this->client['firstname'] ?? '') . ' ' . ($this->client['lastname'] ?? ''));
+            $name = trim(($data['firstname'] ?? '') . ' ' . ($data['lastname'] ?? ''));
         }
         if ($name === '') {
-            $name = (string) ($this->client['email'] ?? 'Client');
+            $name = (string) ($data['email'] ?? 'Client');
         }
         $org = $client->post('/v1/orgs', [
             'type' => 'customer',
             'name' => $name,
-        ], 'hostbill-org-' . $clientId);
+        ], 'hostbill-org-' . $accountId);
         if (empty($org['id'])) {
             throw new RuntimeException('The hosting platform did not return a client account.');
         }
-        $this->setClientMeta($clientId, 'zinn_org_id', (string) $org['id']);
+        $this->details['zinn_org']['value'] = (string) $org['id'];
         return (string) $org['id'];
     }
 }

@@ -35,18 +35,20 @@ create, suspend, unsuspend, terminate, single sign-on and a real connection test
 
 ## The API key
 
-Exactly **six** permissions, the module's own list in [`api-permissions.json`](api-permissions.json)
+Exactly **eight** permissions, the module's own list in [`api-permissions.json`](api-permissions.json)
 (every call it makes and what each needs; the WHMCS module needs ten because it also has the
-cache, backup, password and PHP buttons, and HostBill's module does not):
+cache and backup buttons):
 
-| Permission           | Why                                                    |
-| -------------------- | ------------------------------------------------------ |
-| `org.create`         | **Create a client account on the first order.**        |
-| `sites.create`       | Provision a site.                                      |
-| `sites.view`         | Checked by the terminate call, with `sites.delete`.    |
-| `sites.delete`       | Terminate.                                             |
-| `reseller.view`      | Test connection and read a service's usage.            |
-| `reseller.provision` | Suspend, release, sign a client in and set their plan. |
+| Permission           | Why                                                                |
+| -------------------- | ------------------------------------------------------------------ |
+| `org.create`         | **Create a client account on the first order.**                    |
+| `sites.create`       | Provision a site.                                                  |
+| `sites.view`         | Terminate, Change package (PHP) and Change password read the site. |
+| `sites.delete`       | Terminate.                                                         |
+| `sites.panel_access` | Change password (the site's WordPress administrator).              |
+| `hosting.php.manage` | Change package moves the PHP version.                              |
+| `reseller.view`      | Test connection, the package read and the usage sync.              |
+| `reseller.provision` | Suspend, release, sign a client in, set and change their plan.     |
 
 ⛔ `org.create` is one of them and this page said "six" without it until 2026-08-31, then
 "eleven" (copying WHMCS's list, with a permission that does not exist) until P7-206: without
@@ -55,20 +57,22 @@ permission (P7-212). ⛔ Do not grant
 `reseller.manage` to an integration; `reseller.provision` is the key that exists so you do not
 have to.
 
-## Usage sync (not provided yet, and why)
+## What HostBill calls (module 1.1.0, P5-166)
 
-The WHMCS module writes disk and bandwidth back into WHMCS (`zinn_UsageUpdate`). This module does
-not, and nothing in it pretends to. Checked 2026-12-08 against HostBill's public documentation:
+HostBill calls a hosting module's `connect($connect)` first (the server entry: **Hostname** = API
+address, **Password** = API key), then `Create`, `Suspend`, `Unsuspend`, `Terminate`,
+`ChangePackage`, `ChangePassword($newpassword)`, `getSynchInfo` and `testConnection`. Module 1.0.0
+named them `createAccount`, `suspendAccount` and so on, which HostBill never calls: upgrade to 1.1.0.
 
-- Hooks (`hooks.hostbillapp.com`): `after_cronrun` fires every 5 minutes and hook files live in
-  `includes/extend/hooks`. There is no usage or metrics hook.
-- Admin API (`api.hostbillapp.com`): there is no endpoint that writes disk or bandwidth onto an account.
-- Account Metrics ("Quotas" tab, cron task "Update accounts metrics") is the HostBill feature that
-  stores usage, but the module-side interface for it is not in the public documentation. HostBill
-  keeps the module SDK docs behind its client login.
-
-Until that SDK page is read from a licensed HostBill, a usage writer would be a guess at a vendor
-API, so none ships. Usage is in the Zinn dashboard and in `GET /v1/reseller/services/{id}`.
+- **Change package** compares the product's Package and PHP version with what the site has now
+  and moves only what differs (package first).
+- **Change password** sets the site's WordPress administrator password; a site with no WordPress
+  administrator is refused by name (sign in with the hosting panel login instead).
+- **Usage sync** (`getSynchInfo`, HostBill's account synchronisation) returns disk and bandwidth in
+  MB and `suspended` from `GET /v1/reseller/services/{id}`.
+- **Renewal** needs no call: Zinn® hosting is continuous, there is no remote term to extend.
+- Each HostBill account is its own Zinn client account (stored on the account as _Zinn® client
+  org_), so two accounts of one HostBill client can sit on different packages.
 
 ## Licence
 

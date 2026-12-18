@@ -116,6 +116,18 @@ class ZinnHostBillClient
     }
 
     /**
+     * PUT a JSON body (PHP version, WordPress password).
+     *
+     * @param string              $path API path beginning with `/v1/`.
+     * @param array<string,mixed> $body JSON body.
+     * @return array<string,mixed>
+     */
+    public function put(string $path, array $body): array
+    {
+        return $this->send('PUT', $this->base . $path, $body, '');
+    }
+
+    /**
      * DELETE a path.
      *
      * @param string $path API path beginning with `/v1/`.
