@@ -280,8 +280,14 @@ class zinn extends HostingModule
                 return $this->zinnOrderExtra($client, $accountId);
             }
 
-            if ($this->zinnSiteId() !== '') {
-                return true; // Already provisioned — never a second site.
+            // ⛔ Already provisioned — never a second site. But ASK Zinn, never trust the
+            // stored id alone: Terminate clears it outside Create, and HostBill only
+            // documents that a $details change made in Create is stored (docs/1480). A dead
+            // id kept by the panel would make a re-activated account report "provisioned"
+            // with nothing behind it. 404 or a scheduled deletion = gone, provision again.
+            $stored = $this->zinnSiteId();
+            if ($stored !== '' && $this->zinnSiteIsLive($client, $stored, true)) {
+                return true;
             }
 
             $orgId = $this->zinnClientOrg($client);
@@ -298,11 +304,20 @@ class zinn extends HostingModule
             // an unbilled site works perfectly and is reported by nothing at either end.
             $subscriptionId = $this->clientPlan($client, $orgId);
 
-            $site = $client->post(
-                '/v1/sites',
-                $this->sitePayload($orgId, $domain, $subscriptionId),
-                'hostbill-site-' . $accountId
-            );
+            // ⛔ The idempotency key replays the SAME answer for 24 h, so a re-activation
+            // soon after a termination would get the terminated site back. A site handed back
+            // that is scheduled for deletion is that replay: ask again under a key that names
+            // it, which stays retry-safe (the same chain of keys every time). Bounded.
+            $payload = $this->sitePayload($orgId, $domain, $subscriptionId);
+            $site = $client->post('/v1/sites', $payload, 'hostbill-site-' . $accountId);
+            for ($i = 0; $i < 5 && !empty($site['id'])
+                && !$this->zinnSiteIsLive($client, (string) $site['id'], false); $i++) {
+                $site = $client->post(
+                    '/v1/sites',
+                    $payload,
+                    'hostbill-site-' . $accountId . '-after-' . (string) $site['id']
+                );
+            }
 
             if (empty($site['id'])) {
                 $this->addError('The hosting platform did not return a site.');
@@ -748,6 +763,31 @@ class zinn extends HostingModule
             $this->zinnConnection['host'],
             $this->zinnConnection['key']
         );
+    }
+
+    /**
+     * Whether Zinn still runs this site: not scheduled for deletion and (when asked) present.
+     *
+     * ⛔ Only a 404 means gone (D18633); any other failure is thrown, never read as "gone",
+     * because "gone" leads to provisioning a second site. `$missingIsGone` is false for a
+     * site Zinn has only just returned, so a read that lags the write never doubles it.
+     *
+     * @param ZinnHostBillClient $client        Platform client.
+     * @param string             $siteId        Zinn site id.
+     * @param bool               $missingIsGone Whether a 404 counts as gone.
+     * @return bool
+     */
+    private function zinnSiteIsLive(ZinnHostBillClient $client, string $siteId, bool $missingIsGone): bool
+    {
+        try {
+            $row = $client->get('/v1/reseller/services/' . rawurlencode($siteId), []);
+        } catch (Throwable $e) {
+            if ((int) $e->getCode() === 404 && $missingIsGone) {
+                return false;
+            }
+            throw $e;
+        }
+        return trim((string) ($row['pending_deletion_at'] ?? '')) === '';
     }
 
     /**
