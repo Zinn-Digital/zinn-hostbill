@@ -677,7 +677,10 @@ class zinn extends HostingModule
      * ⛔ `ZinnHostBillClient::extraOrderBody()` always sends `billed_to: reseller`: you charge
      * your client in HostBill at your price; the line lands on your Zinn statement at your
      * cost. The order reference is the HostBill account id, so a retried activation returns
-     * the first purchase rather than a second one. For a per-site product, put the hosting
+     * the first purchase rather than a second one; Zinn decides that, not this module, so an
+     * account terminated and later re-activated (Create again, same account id) gets a NEW
+     * purchase in place of the stopped one. HostBill documents that a $details change made in
+     * Create is stored, so the new purchase id replaces the old one on the account. For a per-site product, put the hosting
      * account's _Zinn client org_ and _Zinn site id_ on this account before activating it.
      *
      * @param ZinnHostBillClient $client    The API client.
@@ -686,9 +689,6 @@ class zinn extends HostingModule
      */
     private function zinnOrderExtra(ZinnHostBillClient $client, string $accountId): bool
     {
-        if (self::isSiteId(trim((string) ($this->details['zinn_purchase']['value'] ?? '')))) {
-            return true; // Already ordered: never a second purchase.
-        }
         $orgId = $this->zinnClientOrg($client);
         $purchase = $client->orderExtra(
             $orgId,
