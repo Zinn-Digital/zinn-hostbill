@@ -75,6 +75,22 @@ named them `createAccount`, `suspendAccount` and so on, which HostBill never cal
 - Each HostBill account is its own Zinn client account (stored on the account as _Zinn® client
   org_), so two accounts of one HostBill client can sit on different packages.
 
+## Selling Zinn SEO and AI products (RS-4-03)
+
+Make a HostBill product on the Zinn module and fill **SEO or AI product** with the product's code
+(your Zinn dashboard, Reseller > Pricing > SEO and AI products, shows each code with your cost and
+your list price). That product then sells the SEO or AI product instead of hosting:
+
+- **Create** orders it for the client, **billed to you** at your cost (`POST
+/v1/reseller/clients/{org}/extras`, `billed_to: reseller`); you charge your client in HostBill
+  at your own price. The purchase id is stored on the account as _Zinn SEO purchase id_, and the
+  HostBill account id is the order reference, so a retried activation never buys twice.
+- **Terminate** stops it (`DELETE /v1/reseller/clients/{org}/extras/{purchase}`); it leaves your
+  next statement. **Suspend**, **Unsuspend** and **Change package** never touch any hosting.
+- A per-site product (SEO Autopilot) needs the site: put the hosting account's _Zinn client org_
+  and _Zinn site id_ on the SEO account before you activate it. Without them the platform refuses
+  the order by name and nothing is billed.
+
 ## Licence
 
 GPL-2.0-or-later. Author: Neil Lock — CEO, Zinn Digital® Ltd — <https://zinndigital.com>

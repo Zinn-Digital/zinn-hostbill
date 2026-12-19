@@ -89,6 +89,7 @@ class zinn extends HostingModule
         'username' => ['name' => 'Zinn site id', 'value' => false, 'type' => 'input', 'default' => false],
         'zinn_org' => ['name' => 'Zinn client org', 'value' => false, 'type' => 'input', 'default' => false],
         'domain' => ['name' => 'domain', 'value' => false, 'type' => 'input', 'default' => false],
+        'zinn_purchase' => ['name' => 'Zinn SEO purchase id', 'value' => false, 'type' => 'input', 'default' => false],
     ];
 
     /**
@@ -140,6 +141,14 @@ class zinn extends HostingModule
         // priced nothing and is gone. The key stays `plan_code` so products keep their package.
         'plan_code' => [
             'name' => 'Package',
+            'value' => '',
+            'type' => 'input',
+        ],
+        // RS-4-03 (docs/1480 §8): a product with this set sells ONE Zinn SEO or AI product
+        // (its code from your Zinn dashboard, Reseller > Pricing > SEO and AI products) instead
+        // of hosting. Empty = a hosting product, exactly as before.
+        'extra_code' => [
+            'name' => 'SEO or AI product',
             'value' => '',
             'type' => 'input',
         ],
@@ -265,6 +274,12 @@ class zinn extends HostingModule
             $client = $this->zinnClient();
             $accountId = (string) ($this->account_details['id'] ?? '');
 
+            // ⛔ The SEO branch FIRST: an SEO account may carry the hosting site's id (so a
+            // per-site product attaches to it), which the hosting path reads as "provisioned".
+            if ($this->zinnExtraCode() !== '') {
+                return $this->zinnOrderExtra($client, $accountId);
+            }
+
             if ($this->zinnSiteId() !== '') {
                 return true; // Already provisioned — never a second site.
             }
@@ -308,6 +323,9 @@ class zinn extends HostingModule
      */
     public function Suspend()
     {
+        if ($this->zinnExtraCode() !== '') {
+            return true; // An SEO product never suspends the client's hosting.
+        }
         return $this->zinnCall(
             '/v1/reseller/services/' . rawurlencode($this->zinnRequireSiteId()) . '/suspend',
             ['reason' => 'HostBill account #' . (string) ($this->account_details['id'] ?? '')]
@@ -324,6 +342,9 @@ class zinn extends HostingModule
      */
     public function Unsuspend()
     {
+        if ($this->zinnExtraCode() !== '') {
+            return true;
+        }
         return $this->zinnCall(
             '/v1/reseller/services/' . rawurlencode($this->zinnRequireSiteId()) . '/unsuspend',
             []
@@ -337,6 +358,9 @@ class zinn extends HostingModule
      */
     public function Terminate()
     {
+        if ($this->zinnExtraCode() !== '') {
+            return $this->zinnStopExtra(); // Stops the SEO product, never deletes the site.
+        }
         try {
             $site = $this->zinnRequireSiteId();
             $client = $this->zinnClient();
@@ -392,6 +416,9 @@ class zinn extends HostingModule
      */
     public function ChangePackage()
     {
+        if ($this->zinnExtraCode() !== '') {
+            return true;
+        }
         try {
             $site = $this->zinnRequireSiteId();
             $client = $this->zinnClient();
@@ -429,6 +456,9 @@ class zinn extends HostingModule
      */
     public function ChangePassword($newpassword)
     {
+        if ($this->zinnExtraCode() !== '') {
+            return true; // An SEO account has no login; never the hosting site's password.
+        }
         try {
             $password = (string) $newpassword;
             if ($password === '') {
@@ -631,6 +661,71 @@ class zinn extends HostingModule
      * @param array<string,mixed> $body JSON body.
      * @return bool
      */
+    /**
+     * The SEO or AI product this account sells, or '' for a hosting account.
+     *
+     * @return string
+     */
+    private function zinnExtraCode(): string
+    {
+        return trim((string) ($this->options['extra_code']['value'] ?? ''));
+    }
+
+    /**
+     * Order the account's SEO or AI product for the client, billed to YOU (the reseller).
+     *
+     * ⛔ `ZinnHostBillClient::extraOrderBody()` always sends `billed_to: reseller`: you charge
+     * your client in HostBill at your price; the line lands on your Zinn statement at your
+     * cost. The order reference is the HostBill account id, so a retried activation returns
+     * the first purchase rather than a second one. For a per-site product, put the hosting
+     * account's _Zinn client org_ and _Zinn site id_ on this account before activating it.
+     *
+     * @param ZinnHostBillClient $client    The API client.
+     * @param string             $accountId The HostBill account id.
+     * @return bool
+     */
+    private function zinnOrderExtra(ZinnHostBillClient $client, string $accountId): bool
+    {
+        if (self::isSiteId(trim((string) ($this->details['zinn_purchase']['value'] ?? '')))) {
+            return true; // Already ordered: never a second purchase.
+        }
+        $orgId = $this->zinnClientOrg($client);
+        $purchase = $client->orderExtra(
+            $orgId,
+            $this->zinnExtraCode(),
+            'hostbill-extra-' . $accountId,
+            $this->zinnSiteId()
+        );
+        $purchaseId = (string) ($purchase['purchase_id'] ?? '');
+        if ($purchaseId === '') {
+            $this->addError('Zinn accepted the order but returned no purchase id. Check the client in your Zinn dashboard before retrying.');
+            return false;
+        }
+        $this->details['zinn_purchase']['value'] = $purchaseId;
+        return true;
+    }
+
+    /**
+     * Stop the account's SEO or AI product. Nothing recorded = nothing ordered = success.
+     *
+     * @return bool
+     */
+    private function zinnStopExtra(): bool
+    {
+        $purchaseId = trim((string) ($this->details['zinn_purchase']['value'] ?? ''));
+        $orgId = trim((string) ($this->details['zinn_org']['value'] ?? ''));
+        if (!self::isSiteId($purchaseId) || !self::isSiteId($orgId)) {
+            return true;
+        }
+        try {
+            $this->zinnClient()->stopExtra($orgId, $purchaseId);
+            return true;
+        } catch (Throwable $e) {
+            $this->addError($e->getMessage());
+            return false;
+        }
+    }
+
     private function zinnCall(string $path, array $body): bool
     {
         try {
