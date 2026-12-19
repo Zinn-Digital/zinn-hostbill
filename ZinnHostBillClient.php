@@ -184,6 +184,94 @@ class ZinnHostBillClient
      */
 
     /**
+     * Your SEO and AI product price list: what YOUR clients pay (docs/1480).
+     *
+     * Every SEO data and done-for-you SEO product you can resell, with our list price, your
+     * cost after your reseller discount, your own price and your margin, all integers in
+     * minor units of `currency`. `groups` holds your two on/off switches; a product in a
+     * group that is off is refused by `orderExtra()`.
+     *
+     * @param string $currency ISO 4217 code, e.g. `GBP`. Empty for your account's currency.
+     * @return array<string,mixed> `{currency, groups: [...], items: [...]}`
+     */
+    public function extraPrices(string $currency = ''): array
+    {
+        $currency = strtoupper(trim($currency));
+        return $this->get('/v1/reseller/extra-prices', $currency === '' ? [] : ['currency' => $currency]);
+    }
+
+    /**
+     * The body of `orderExtra()`: ALWAYS `billed_to: reseller` (docs/1480 RS-4).
+     *
+     * ⛔⛔ Never drop `billed_to`. The platform's default for this call is `client`: left
+     * out, the product is CHARGED TO YOUR CLIENT'S SAVED CARD at your price for them, as if
+     * they bought it themselves. A billing module bills the client itself, so it must
+     * always send `reseller` (the product then bills to you at your cost on your wholesale
+     * statement). integrations/tests/ClientBehaviourTest.php fails for any client that
+     * drops it.
+     *
+     * @param string $extraCode      The product code, from `extraPrices()`.
+     * @param string $orderReference Your own stable id for this order (an addon or invoice
+     *                               line id, `[A-Za-z0-9._:-]`, at most 64). A repeat with the
+     *                               same reference returns the first purchase.
+     * @param string $siteId         The client's site the product is for, or empty.
+     * @return array<string,string>
+     */
+    public static function extraOrderBody(string $extraCode, string $orderReference, string $siteId = ''): array
+    {
+        $extraCode      = trim($extraCode);
+        $orderReference = trim($orderReference);
+        if ($extraCode === '' || $orderReference === '') {
+            throw new \RuntimeException(
+                'A product code and your own order reference are both required to order an '
+                . 'SEO product for a client.'
+            );
+        }
+        $body = [
+            'extra_code'      => $extraCode,
+            'billed_to'       => 'reseller',
+            'order_reference' => $orderReference,
+        ];
+        if (trim($siteId) !== '') {
+            $body['site_id'] = trim($siteId);
+        }
+        return $body;
+    }
+
+    /**
+     * Order an SEO or AI product for one of your clients, billed to YOU, never the client's
+     * card (the body is `extraOrderBody()`, always `billed_to: reseller`). It runs and bills
+     * on your wholesale statement at your cost until `stopExtra()`.
+     *
+     * @param string $orgId          The client organisation id.
+     * @param string $extraCode      The product code, from `extraPrices()`.
+     * @param string $orderReference Your own stable id for this order.
+     * @param string $siteId         The client's site the product is for, or empty.
+     * @return array<string,mixed> `{purchase_id, extra_code, status, amount_minor, currency, billed_to}`
+     */
+    public function orderExtra(string $orgId, string $extraCode, string $orderReference, string $siteId = ''): array
+    {
+        $body = self::extraOrderBody($extraCode, $orderReference, $siteId);
+        return $this->post(
+            '/v1/reseller/clients/' . rawurlencode($orgId) . '/extras',
+            $body,
+            'extra-' . $orgId . '-' . $body['order_reference']
+        );
+    }
+
+    /**
+     * Stop a product you ordered with `orderExtra()`; it leaves your next statement.
+     *
+     * @param string $orgId      The client organisation id.
+     * @param string $purchaseId The `purchase_id` `orderExtra()` returned.
+     * @return array<string,mixed>
+     */
+    public function stopExtra(string $orgId, string $purchaseId): array
+    {
+        return $this->delete('/v1/reseller/clients/' . rawurlencode($orgId) . '/extras/' . rawurlencode($purchaseId));
+    }
+
+    /**
      * The bytes a JSON body is sent as.
      *
      * ⛔⛔ AN EMPTY PHP ARRAY IS A JSON **LIST**, AND THE PLATFORM REFUSES ONE (D18636).

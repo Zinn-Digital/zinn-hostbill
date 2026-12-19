@@ -80,6 +80,21 @@
       "method": "PUT",
       "path": "/v1/sites/{}/wordpress/users/{}/password",
       "needs": ["sites.panel_access", "sites.view"]
+    },
+    {
+      "method": "GET",
+      "path": "/v1/reseller/extra-prices",
+      "needs": ["reseller.view"]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/reseller/clients/{}/extras",
+      "needs": ["reseller.provision"]
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/reseller/clients/{}/extras/{}",
+      "needs": ["reseller.provision"]
     }
   ]
 }
