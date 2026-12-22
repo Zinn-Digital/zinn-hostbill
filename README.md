@@ -12,7 +12,7 @@ create, suspend, unsuspend, terminate, single sign-on and a real connection test
    `includes/modules/Hosting/zinn/ZinnHostBillClient.php`.
 2. In HostBill, go to **Settings → Modules → Hosting**, activate **Zinn Digital**, and add a
    connection:
-   - **API address**: `https://api.zinndigital.com`
+   - **API address**: `https://api.clientsitepanel.com`
    - **API key**: your Zinn® API key (stored encrypted — it is a `password` field)
 3. On the product, set:
    - **Product line** — what you are selling, e.g. `mainstream`. `GET /v1/reseller/lines`
@@ -100,7 +100,7 @@ HostBill without waiting for a poll. A cron job corrects anything a delivery mis
 1. Copy `zinn-webhook-config.sample.php` to `zinn-webhook-config.php` in `includes/modules/Hosting/zinn/` and fill in
    your database, the module's API address and key.
 2. Subscribe your endpoint once with your reseller key:
-   `POST https://api.zinndigital.com/v1/reseller/webhook-subscriptions` with
+   `POST https://api.clientsitepanel.com/v1/reseller/webhook-subscriptions` with
    `{"endpoint": "https://<your HostBill host>/includes/modules/Hosting/zinn/webhook.php"}`. The answer shows the signing secret
    ONCE: paste it into `secrets` (keep two there while you rotate). The platform sends a
    `reseller.webhook_verify` ping first; `webhook.php` answers it.

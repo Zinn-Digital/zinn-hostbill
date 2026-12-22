@@ -12,7 +12,7 @@ return [
     'db_user' => '',
     'db_password' => '',
     // For reconcile.php: the same API address and key as the module.
-    'api_address' => 'https://api.zinndigital.com',
+    'api_address' => 'https://api.clientsitepanel.com',
     'api_key' => '',
     // How HostBill keeps a Zinn service. Change only if your schema differs.
     'find_sql' => "SELECT id, status, username FROM hb_accounts WHERE username = :site",

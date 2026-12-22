@@ -72,7 +72,7 @@ class zinn extends HostingModule
      * @var array<string,string>
      */
     protected $serverFieldsDescription = [
-        'hostname' => 'API address (https://api.zinndigital.com)',
+        'hostname' => 'API address (https://api.clientsitepanel.com)',
         'password' => 'Zinn API key (Settings, API keys in your Zinn dashboard)',
     ];
 

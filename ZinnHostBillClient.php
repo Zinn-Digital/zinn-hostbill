@@ -32,7 +32,7 @@ class ZinnHostBillClient
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.44';
+    public const MODULE_VERSION = '1.0.45';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-hostbill';
@@ -118,7 +118,7 @@ class ZinnHostBillClient
     {
         $base = trim($base);
         if ($base === '') {
-            $base = 'https://api.zinndigital.com';
+            $base = 'https://api.clientsitepanel.com';
         }
         if (!preg_match('#^https?://#i', $base)) {
             // TLS is not negotiable for a credential that can destroy hosting, so the
@@ -360,7 +360,7 @@ class ZinnHostBillClient
         $headers = [
             'Authorization: Bearer ' . $this->key,
             'Accept: application/json',
-            'User-Agent: ZinnHostBill/' . self::MODULE_VERSION,
+            'User-Agent: ClientSitePanel-HostBill/' . self::MODULE_VERSION,
         ];
         if ($hasBody) {
             $headers[] = 'Content-Type: application/json';
