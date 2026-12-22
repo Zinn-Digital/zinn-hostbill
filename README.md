@@ -91,6 +91,29 @@ your list price). That product then sells the SEO or AI product instead of hosti
   and _Zinn site id_ on the SEO account before you activate it. Without them the platform refuses
   the order by name and nothing is billed.
 
+## Webhooks + reconcile (P7-222)
+
+Zinn tells HostBill the moment a site changes (suspended, unsuspended, deleted, package changed),
+so a hold placed on our side, or a suspend that finishes after the module call returned, reaches
+HostBill without waiting for a poll. A cron job corrects anything a delivery missed.
+
+1. Copy `zinn-webhook-config.sample.php` to `zinn-webhook-config.php` in `includes/modules/Hosting/zinn/` and fill in
+   your database, the module's API address and key.
+2. Subscribe your endpoint once with your reseller key:
+   `POST https://api.zinndigital.com/v1/reseller/webhook-subscriptions` with
+   `{"endpoint": "https://<your HostBill host>/includes/modules/Hosting/zinn/webhook.php"}`. The answer shows the signing secret
+   ONCE: paste it into `secrets` (keep two there while you rotate). The platform sends a
+   `reseller.webhook_verify` ping first; `webhook.php` answers it.
+3. Every delivery is HMAC-SHA256 signed (`X-Zinn-Timestamp`, `X-Zinn-Signature`). A bad or
+   older-than-5-minutes signature is refused with `401` and changes nothing; an event older than
+   the last one applied to a service changes nothing.
+4. Add the reconcile cron (it reads each Zinn service with
+   `GET /v1/reseller/services/<site id>` and prints one line of counts):
+
+   ```
+   */15 * * * * php /path/to/hostbill/includes/modules/Hosting/zinn/reconcile.php
+   ```
+
 ## Licence
 
 GPL-2.0-or-later. Author: Neil Lock — CEO, Zinn Digital® Ltd — <https://zinndigital.com>

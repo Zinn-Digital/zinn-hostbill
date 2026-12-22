@@ -754,6 +754,95 @@ class ZinnHostBillClient
         $store->remember($service['id'], $readAt, 'reconcile');
         return $target;
     }
+
+    /**
+     * P7-222: site status => HostBill status, mirroring the WHMCS module's zinn_siteStatusMap().
+     * HostBill account statuses: Cancelled and Fraud are a staff decision a delivery never overrides.
+     *
+     * @return array<string,string>
+     */
+    public static function statusMap(): array
+    {
+        return [
+            'pending' => 'Pending',
+            'provisioning' => 'Pending',
+            'failed' => 'Pending',
+            'active' => 'Active',
+            'restricted' => 'Suspended',
+            'suspended' => 'Suspended',
+            'quarantined' => 'Suspended',
+            'deleting' => 'Terminated',
+            'deleted' => 'Terminated',
+        ];
+    }
+
+    /** @return list<string> HostBill statuses a delivery or a reconcile never changes. */
+    public static function lockedStatuses(): array
+    {
+        return ['Cancelled', 'Fraud'];
+    }
+
+    /** The HostBill terminal status: only another terminal event may land on it. */
+    public static function finalStatus(): string
+    {
+        return 'Terminated';
+    }
+
+    /**
+     * receiveWebhook() with HostBill's own maps: what the endpoint file calls.
+     *
+     * @param array<string,mixed> $headers
+     * @return array{code:int, body:array<string,mixed>}
+     */
+    public static function receive(string $rawBody, array $headers, ZinnHostBillClientWebhookStore $store, ?int $now = null): array
+    {
+        return self::receiveWebhook(
+            $rawBody,
+            $headers,
+            $store,
+            self::statusMap(),
+            self::lockedStatuses(),
+            self::finalStatus(),
+            $now
+        );
+    }
+
+    /**
+     * P7-222 reconcile cron: read every Zinn service from the platform
+     * (GET /v1/reseller/services/<site id>, through $read) and correct the HostBill status of
+     * any whose delivery never arrived. One unreadable service is counted and skipped, never
+     * the end of the run, so every run reaches every service.
+     *
+     * @param iterable<array{id:string,status:string,site:string}> $services
+     * @param callable(string):array<string,mixed>                 $read
+     * @return array{checked:int, changed:int, failed:int}
+     */
+    public static function reconcileAll(iterable $services, callable $read, ZinnHostBillClientWebhookStore $store, string $readAt): array
+    {
+        $out = ['checked' => 0, 'changed' => 0, 'failed' => 0];
+        foreach ($services as $service) {
+            $out['checked']++;
+            try {
+                $view = $read($service['site']);
+            } catch (\Throwable $e) {
+                $out['failed']++;
+                continue;
+            }
+            $set = self::reconcileService(
+                $view,
+                $service,
+                $store,
+                self::statusMap(),
+                self::lockedStatuses(),
+                self::finalStatus(),
+                $readAt
+            );
+            if ($set !== null) {
+                $out['changed']++;
+            }
+        }
+        return $out;
+    }
 }
 
 /**
