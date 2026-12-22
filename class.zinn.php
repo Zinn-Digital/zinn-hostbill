@@ -581,6 +581,14 @@ class zinn extends HostingModule
             $program = $this->zinnClient()->get('/v1/reseller/program');
             $key = $this->zinnClient()->get('/v1/api-keys/current');
             $problem = self::connectionProblem($program, $key, self::neededPermissions());
+            // P7-225: say when a newer module release is out, on success as well as failure.
+            $notice = ZinnHostBillClient::updateNotice(
+                ZinnHostBillClient::MODULE_VERSION,
+                $this->zinnClient()->latestVersion()
+            );
+            if ($notice !== '' && method_exists($this, 'addInfo')) {
+                $this->addInfo($notice);
+            }
             if ($problem !== '') {
                 $this->addError($problem);
                 return false;

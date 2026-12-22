@@ -32,7 +32,49 @@ class ZinnHostBillClient
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = 'dev';
+    public const MODULE_VERSION = '1.0.44';
+
+    /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
+    public const PLUGIN_SLUG = 'zinn-hostbill';
+
+    /**
+     * The newest published release of this module, read from the public catalogue
+     * (`GET /v1/plugins/<slug>`, the same row the download comes from).
+     *
+     * @return string The version, or '' when it could not be read (never blocks the caller).
+     */
+    public function latestVersion(): string
+    {
+        try {
+            $row = $this->get('/v1/plugins/' . self::PLUGIN_SLUG);
+        } catch (\Throwable $e) {
+            return '';
+        }
+        $version = (string) ($row['version'] ?? '');
+        return preg_match('/^[0-9][0-9A-Za-z.+-]*$/', $version) === 1 ? $version : '';
+    }
+
+    /**
+     * "A newer release is available" in words an admin can act on, or '' when there is
+     * nothing to say: the latest is unknown, this copy is a source checkout ('dev'), or
+     * this copy is already the latest (or newer).
+     *
+     * @param string $running The running release (MODULE_VERSION).
+     * @param string $latest  The newest published release (latestVersion()).
+     * @return string
+     */
+    public static function updateNotice(string $running, string $latest): string
+    {
+        if ($latest === '' || $running === '' || $running === 'dev') {
+            return '';
+        }
+        if (version_compare($latest, $running, '<=')) {
+            return '';
+        }
+        return 'A newer Zinn module is available: ' . $latest . ' (this server runs ' . $running
+            . '). Download it from https://github.com/Zinn-Digital/' . self::PLUGIN_SLUG
+            . '/tree/v' . $latest . ' (see CHANGELOG.md).';
+    }
 
     /**
      * Seconds to wait for the API.
