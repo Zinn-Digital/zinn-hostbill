@@ -657,4 +657,120 @@ class ZinnHostBillClient
             return null;
         }
     }
+
+    /**
+     * P7-222: handle one signed delivery end to end; the panel's own file only reads the
+     * request and answers. The panel's database work sits behind $store, so the whole
+     * decision (signature, verify ping, site lookup, ordering, plan, stamp) is tested here.
+     *
+     * @param string               $rawBody   The request body, byte for byte.
+     * @param array<string,mixed>  $headers   Request headers (any case).
+     * @param ZinnHostBillClientWebhookStore      $store     The panel's services.
+     * @param array<string,string> $statusMap Site status => panel status.
+     * @param list<string>         $locked    Panel statuses a delivery never changes.
+     * @param string               $final     The panel's terminal status.
+     * @return array{code:int, body:array<string,mixed>}
+     */
+    public static function receiveWebhook(
+        string $rawBody,
+        array $headers,
+        ZinnHostBillClientWebhookStore $store,
+        array $statusMap,
+        array $locked,
+        string $final,
+        ?int $now = null
+    ): array {
+        $authentic = false;
+        foreach ($store->secrets() as $secret) {
+            if (self::verifyWebhook($rawBody, $headers, (string) $secret, 300, $now)) {
+                $authentic = true;
+                break;
+            }
+        }
+        if (!$authentic) {
+            return ['code' => 401, 'body' => ['error' => 'signature did not verify (or the delivery is older than 5 minutes)']];
+        }
+        $body = json_decode($rawBody, true);
+        if (!is_array($body)) {
+            return ['code' => 400, 'body' => ['error' => 'body is not JSON']];
+        }
+        $event = self::webhookEvent($body);
+        $type = is_string($event['type'] ?? null) ? $event['type'] : '';
+        if ($type === 'reseller.webhook_verify') {
+            return ['code' => 200, 'body' => ['ok' => true, 'verified' => true]];
+        }
+        $data = is_array($event['data'] ?? null) ? $event['data'] : [];
+        $siteId = is_string($data['service_id'] ?? null) ? $data['service_id'] : '';
+        $occurred = is_string($event['occurred_at'] ?? null) ? $event['occurred_at'] : '';
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $siteId) !== 1) {
+            return ['code' => 200, 'body' => ['ok' => true, 'applied' => false, 'why' => 'no service in this event']];
+        }
+        $service = $store->findService($siteId);
+        if ($service === null) {
+            return ['code' => 200, 'body' => ['ok' => true, 'applied' => false, 'why' => 'no panel service for this site']];
+        }
+        if (!self::webhookIsNewer($occurred, $store->lastApplied($service['id']))) {
+            return ['code' => 200, 'body' => ['ok' => true, 'applied' => false, 'why' => 'already applied or older than the last event']];
+        }
+        $target = self::webhookPlan($event, $service['status'], $statusMap, $locked, $final);
+        if ($target !== null) {
+            $store->setStatus($service['id'], $target, $type);
+        }
+        $lower = [];
+        foreach ($headers as $name => $value) {
+            $lower[strtolower((string) $name)] = is_array($value) ? (string) reset($value) : (string) $value;
+        }
+        $store->remember($service['id'], $occurred, substr($lower['x-zinn-delivery'] ?? '', 0, 191));
+        return ['code' => 200, 'body' => ['ok' => true, 'applied' => $target !== null, 'status' => $target]];
+    }
+
+    /**
+     * P7-222 reconcile: correct one panel service from the platform's own read of it
+     * (GET /v1/reseller/services/<site id>), for a delivery that never arrived. Stamps the
+     * service with the read time so a delivery older than this read cannot undo it.
+     *
+     * @param array<string,mixed>            $view    The decoded service read.
+     * @param array{id:string,status:string} $service The panel service.
+     * @return string|null The status it was set to, or null when nothing changed.
+     */
+    public static function reconcileService(
+        array $view,
+        array $service,
+        ZinnHostBillClientWebhookStore $store,
+        array $statusMap,
+        array $locked,
+        string $final,
+        string $readAt
+    ): ?string {
+        $status = is_string($view['status'] ?? null) ? $view['status'] : '';
+        if ($status === '') {
+            return null;
+        }
+        $event = ['type' => 'reseller.reconcile', 'data' => ['status' => $status]];
+        $target = self::webhookPlan($event, $service['status'], $statusMap, $locked, $final);
+        if ($target !== null) {
+            $store->setStatus($service['id'], $target, 'reseller.reconcile');
+        }
+        $store->remember($service['id'], $readAt, 'reconcile');
+        return $target;
+    }
+}
+
+/**
+ * P7-222: the panel's side of a webhook delivery (its database), so receiveWebhook() is
+ * driven in memory by a test and by the real panel alike.
+ */
+interface ZinnHostBillClientWebhookStore
+{
+    /** @return list<string> Every signing secret configured for the Zinn module. */
+    public function secrets(): array;
+
+    /** @return array{id:string,status:string}|null The panel service holding this site id. */
+    public function findService(string $siteId): ?array;
+
+    public function lastApplied(string $serviceId): ?string;
+
+    public function setStatus(string $serviceId, string $status, string $eventType): void;
+
+    public function remember(string $serviceId, string $occurredAt, string $delivery): void;
 }
