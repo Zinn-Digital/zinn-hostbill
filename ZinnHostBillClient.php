@@ -32,7 +32,7 @@ class ZinnHostBillClient
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.46';
+    public const MODULE_VERSION = '1.0.47';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-hostbill';
