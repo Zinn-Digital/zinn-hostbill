@@ -6,6 +6,10 @@ own version in `MODULE_VERSION`, stamped from that tag at build time, and the co
 
 Newest first. Dates are UTC.
 
+## 2026-12-24
+
+- CDN network and DNS network options for Footprint-Free (empty is chosen for you) and an optional CDN tier on other lines.
+
 ## 2026-12-22
 
 - The connection test says when a newer module release is available.

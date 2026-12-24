@@ -152,6 +152,25 @@ class zinn extends HostingModule
             'value' => '',
             'type' => 'input',
         ],
+        // P7-231 (Q078, Q084, [A261], [A262]): the CDN and DNS network a Footprint-Free site
+        // goes on (a network code; your Zinn dashboard lists them by real name). Empty is
+        // "chosen for you", never "none". Sent only on footprint_free: a 422 elsewhere.
+        'cdn_vendor' => [
+            'name' => 'CDN network (Footprint-Free)',
+            'value' => '',
+            'type' => 'input',
+        ],
+        'dns_vendor' => [
+            'name' => 'DNS network (Footprint-Free)',
+            'value' => '',
+            'type' => 'input',
+        ],
+        // Not on Footprint-Free, which always has its CDN: off or premium; empty = the default.
+        'cdn_tier' => [
+            'name' => 'CDN tier',
+            'value' => '',
+            'type' => 'input',
+        ],
     ];
 
     /**
@@ -196,6 +215,15 @@ class zinn extends HostingModule
         $phpVersion = trim((string) ($this->options['php_version']['value'] ?? ''));
         if ($phpVersion !== '') {
             $payload['php_version'] = $phpVersion;
+        }
+        // P7-231: a network choice only on Footprint-Free (a 422 on every other line), and
+        // never a tier there: that line always has its CDN (Q084).
+        $networkLine = $payload['product_line'] === 'footprint_free';
+        foreach ($networkLine ? ['cdn_vendor', 'dns_vendor'] : ['cdn_tier'] as $optional) {
+            $value = trim((string) ($this->options[$optional]['value'] ?? ''));
+            if ($value !== '') {
+                $payload[$optional] = $optional === 'cdn_tier' ? strtolower($value) : $value;
+            }
         }
         return $payload;
     }
