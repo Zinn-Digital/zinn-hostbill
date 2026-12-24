@@ -27,7 +27,7 @@ create, suspend, unsuspend, terminate, single sign-on and a real connection test
      no billing interval to set (P7-211). Changing a package touches no card.
    - **Application** (optional) — only for the `one_click` and `headless_cms` stacks.
    - **PHP version** (optional) — e.g. `8.3`; empty takes the line's default.
-   - **CDN network** / **DNS network** / **CDN tier** (optional, P7-231) — Footprint-Free only: the CDN and DNS network the site goes on (empty is chosen for you, never none: that line always has a CDN; `GET /v1/sites/provider-options` lists them by real name); on other lines an optional CDN tier (`off` or `premium`).
+   - **CDN network** / **DNS network** / **CDN tier** (optional, P7-231) — Footprint-Free only: the CDN and DNS network the site goes on (empty is chosen for you, never none: that line always has a CDN; `GET /v1/sites/provider-options` lists them by real name); on other lines an optional CDN tier (`off` or `premium`). P7-230: on other lines an optional region code (`region`, e.g. `eu-de`; empty is any region; `GET /v1/catalog/app/regions` lists the regions with room today). Footprint-Free has no region choice.
 4. Press **Test connection**. It makes real calls and reports what the platform said: whether
    your reseller programme can sell (and why not), and every permission your key lacks.
    ⭐ **It tells you when you hold no reseller plan yet** (P7-212, `has_hosting_plan` on

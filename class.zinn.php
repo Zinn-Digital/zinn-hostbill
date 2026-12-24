@@ -171,6 +171,13 @@ class zinn extends HostingModule
             'value' => '',
             'type' => 'input',
         ],
+        // P7-230: not on Footprint-Free (no region choice there): a region code such as eu-de;
+        // empty = any region. GET /v1/catalog/app/regions lists the regions with room today.
+        'region' => [
+            'name' => 'Region (not Footprint-Free)',
+            'value' => '',
+            'type' => 'input',
+        ],
     ];
 
     /**
@@ -219,10 +226,12 @@ class zinn extends HostingModule
         // P7-231: a network choice only on Footprint-Free (a 422 on every other line), and
         // never a tier there: that line always has its CDN (Q084).
         $networkLine = $payload['product_line'] === 'footprint_free';
-        foreach ($networkLine ? ['cdn_vendor', 'dns_vendor'] : ['cdn_tier'] as $optional) {
+        // P7-230: a region only off Footprint-Free, which has no region choice (Q056); empty is
+        // "any region". A region with no room today is refused at order, naming those that can.
+        foreach ($networkLine ? ['cdn_vendor', 'dns_vendor'] : ['cdn_tier', 'region'] as $optional) {
             $value = trim((string) ($this->options[$optional]['value'] ?? ''));
             if ($value !== '') {
-                $payload[$optional] = $optional === 'cdn_tier' ? strtolower($value) : $value;
+                $payload[$optional] = $optional !== 'cdn_vendor' && $optional !== 'dns_vendor' ? strtolower($value) : $value;
             }
         }
         return $payload;

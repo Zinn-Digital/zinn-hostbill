@@ -8,6 +8,7 @@ Newest first. Dates are UTC.
 
 ## 2026-12-24
 
+- Region product option (not on Footprint-Free, which has no region choice): a region code such as `eu-de`; empty is any region.
 - CDN network and DNS network options for Footprint-Free (empty is chosen for you) and an optional CDN tier on other lines.
 
 ## 2026-12-22
