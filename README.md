@@ -41,16 +41,16 @@ Exactly **eight** permissions, the module's own list in [`api-permissions.json`]
 (every call it makes and what each needs; the WHMCS module needs ten because it also has the
 cache and backup buttons):
 
-| Permission           | Why                                                                |
-| -------------------- | ------------------------------------------------------------------ |
-| `org.create`         | **Create a client account on the first order.**                    |
-| `sites.create`       | Provision a site.                                                  |
-| `sites.view`         | Terminate, Change package (PHP) and Change password read the site. |
-| `sites.delete`       | Terminate.                                                         |
-| `sites.panel_access` | Change password (the site's WordPress administrator).              |
-| `hosting.php.manage` | Change package moves the PHP version.                              |
-| `reseller.view`      | Test connection, the package read and the usage sync.              |
-| `reseller.provision` | Suspend, release, sign a client in, set and change their plan.     |
+| Permission           | Why                                                                        |
+| -------------------- | -------------------------------------------------------------------------- |
+| `org.create`         | **Create a client account on the first order.**                            |
+| `sites.create`       | Provision a site; start a region move.                                     |
+| `sites.view`         | Terminate, Change package (PHP, region) and Change password read the site. |
+| `sites.delete`       | Terminate.                                                                 |
+| `sites.panel_access` | Change password (the site's WordPress administrator).                      |
+| `hosting.php.manage` | Change package moves the PHP version.                                      |
+| `reseller.view`      | Test connection, the package read and the usage sync.                      |
+| `reseller.provision` | Suspend, release, sign a client in, set and change their plan.             |
 
 ⛔ `org.create` is one of them and this page said "six" without it until 2026-08-31, then
 "eleven" (copying WHMCS's list, with a permission that does not exist) until P7-206: without
@@ -68,6 +68,13 @@ named them `createAccount`, `suspendAccount` and so on, which HostBill never cal
 
 - **Change package** compares the product's Package and PHP version with what the site has now
   and moves only what differs (package first).
+- **Region move** (P7-230): Change package also moves a running site to the product's **Region**,
+  last, only when it differs. The first move of a site in 12 months is free; a later one adds the
+  wholesale move fee to your Zinn statement (your client is not charged), and starts only when the
+  product option **Allow paid region moves** is `yes`, otherwise Change package states the amount
+  and moves nothing. A full city, a move already running or a Footprint-Free site is refused in
+  plain words before any write. Your webhook receives `site.region_moved` (`region`,
+  `previous_region`) once visitors are served from the new city.
 - **Change password** sets the site's WordPress administrator password; a site with no WordPress
   administrator is refused by name (sign in with the hosting panel login instead).
 - **Usage sync** (`getSynchInfo`, HostBill's account synchronisation) returns disk and bandwidth in

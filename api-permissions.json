@@ -100,6 +100,16 @@
       "method": "GET",
       "path": "/v1/plugins/{}",
       "needs": []
+    },
+    {
+      "method": "GET",
+      "path": "/v1/sites/{}/region-move",
+      "needs": ["sites.view"]
+    },
+    {
+      "method": "POST",
+      "path": "/v1/sites/{}/region-move",
+      "needs": ["sites.create"]
     }
   ]
 }

@@ -8,6 +8,7 @@ Newest first. Dates are UTC.
 
 ## 2026-12-24
 
+- Change package moves a running site to the product's Region (last, after plan and PHP). A paid move (after the free one in 12 months, added to your Zinn statement at wholesale) starts only with **Allow paid region moves** = `yes`; otherwise it states the amount and moves nothing.
 - Region product option (not on Footprint-Free, which has no region choice): a region code such as `eu-de`; empty is any region.
 - CDN network and DNS network options for Footprint-Free (empty is chosen for you) and an optional CDN tier on other lines.
 

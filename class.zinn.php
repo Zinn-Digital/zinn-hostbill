@@ -178,6 +178,14 @@ class zinn extends HostingModule
             'value' => '',
             'type' => 'input',
         ],
+        // P7-230: Change package moves a running site to the product's Region. A paid move (the
+        // second in 12 months) is added to YOUR statement at wholesale, so it starts only with
+        // this on; otherwise Change package states the amount and moves nothing.
+        'region_move_paid' => [
+            'name' => 'Allow paid region moves (yes or no)',
+            'value' => 'no',
+            'type' => 'input',
+        ],
     ];
 
     /**
@@ -487,6 +495,21 @@ class zinn extends HostingModule
                 $live = $client->get($phpPath, []);
                 if (trim((string) ($live['php_version'] ?? '')) !== $phpVersion) {
                     $client->put($phpPath, ['php_version' => $phpVersion]);
+                }
+            }
+            // P7-230: the product's Region, LAST, so a refused move never undoes the plan or the
+            // PHP version above. Already there or no region: nothing. A paid move the product
+            // does not allow is refused with the amount, before any write.
+            $region = trim((string) ($this->options['region']['value'] ?? ''));
+            if ($region !== '') {
+                $paid = strtolower(trim((string) ($this->options['region_move_paid']['value'] ?? ''))) === 'yes';
+                $move = $client->moveToRegion('hostbill', $site, $region, $paid);
+                if ($move['action'] === 'refuse') {
+                    $this->addError($move['message']);
+                    return false;
+                }
+                if ($move['action'] === 'move') {
+                    $this->addInfo($move['message'] . ' The move has started; the site keeps serving visitors until it finishes.');
                 }
             }
             return true;

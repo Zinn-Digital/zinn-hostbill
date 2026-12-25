@@ -32,7 +32,7 @@ class ZinnHostBillClient
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.64';
+    public const MODULE_VERSION = '1.0.65';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-hostbill';
@@ -311,6 +311,121 @@ class ZinnHostBillClient
     public function stopExtra(string $orgId, string $purchaseId): array
     {
         return $this->delete('/v1/reseller/clients/' . rawurlencode($orgId) . '/extras/' . rawurlencode($purchaseId));
+    }
+
+    /**
+     * P7-230: what one press of "move region" does, decided BEFORE any write.
+     *
+     * The product (package) names the region the site should run in; this compares it with
+     * `GET /v1/sites/{id}/region-move` and answers one of:
+     *   - `none`: no region on the product, or the site already runs there;
+     *   - `refuse`: the platform blocks a move now, the city cannot take the site, or the move
+     *     is PAID and the product does not allow paid moves (the message states the amount
+     *     first, so a wholesale line is never added without the reseller having seen it);
+     *   - `move`: start it; the message says whether it is free or what is added to the
+     *     reseller's Zinn statement (the client is never charged by the platform).
+     *
+     * @param array<string,mixed> $state       `GET /v1/sites/{id}/region-move`.
+     * @param string              $wanted      The product's region code ('' = any region).
+     * @param bool                $paidAllowed The product allows paid moves.
+     * @return array{action:string,region:string,message:string}
+     */
+    public static function regionMovePlan(array $state, string $wanted, bool $paidAllowed): array
+    {
+        $wanted = strtolower(trim($wanted));
+        $current = strtolower(trim((string) ($state['current_region'] ?? '')));
+        if ($wanted === '' || $wanted === $current) {
+            return ['action' => 'none', 'region' => $wanted, 'message' => $wanted === ''
+                ? 'This product names no region, so there is nothing to move.'
+                : 'The site already runs in ' . $wanted . '.'];
+        }
+        $blocked = (string) ($state['blocked_reason'] ?? '');
+        if ($blocked !== '') {
+            $why = [
+                'no_region_choice' => 'This kind of site runs where the platform places it and cannot choose a region.',
+                'move_in_progress' => 'A move of this site is already running; wait for it to finish.',
+                'not_offered' => 'Region moves are not offered on this account yet.',
+            ];
+            return ['action' => 'refuse', 'region' => $wanted, 'message' => $why[$blocked]
+                ?? 'A move cannot start now (' . $blocked . ').'];
+        }
+        $targets = [];
+        foreach ((array) ($state['regions'] ?? []) as $row) {
+            $code = strtolower(trim((string) ($row['code'] ?? '')));
+            if ($code !== '' && !empty($row['available'])) {
+                $targets[] = $code;
+            }
+        }
+        if (!in_array($wanted, $targets, true)) {
+            return ['action' => 'refuse', 'region' => $wanted, 'message' => $wanted
+                . ' cannot take this site now. It can move to: '
+                . ($targets === [] ? 'no region at the moment' : implode(', ', $targets)) . '.'];
+        }
+        $fee = (array) ($state['fee'] ?? []);
+        $route = 'Moving the site from ' . ($current !== '' ? $current : 'its current region') . ' to ' . $wanted;
+        if (!empty($fee['free'])) {
+            return ['action' => 'move', 'region' => $wanted, 'message' => $route
+                . ' is free (the first move of this site in 12 months).'];
+        }
+        $amount = $fee['reseller_amount_minor'] ?? null;
+        $currency = strtoupper((string) ($fee['reseller_currency'] ?? ''));
+        $cost = is_int($amount) && $currency !== ''
+            ? 'adds ' . self::minorAmount($amount, $currency) . ' to your Zinn statement'
+            : 'adds the region move fee to your Zinn statement';
+        if (!$paidAllowed) {
+            return ['action' => 'refuse', 'region' => $wanted, 'message' => $route . ' ' . $cost
+                . ' (your client is not charged). Nothing was moved: set the product option'
+                . ' "Allow paid region moves" to yes, then try again.'];
+        }
+        return ['action' => 'move', 'region' => $wanted, 'message' => $route . ' ' . $cost
+            . ' (your client is not charged).'];
+    }
+
+    /**
+     * ⛔ Names the site, both cities and the hour: a double press (or a retried call) cannot
+     * start or bill a second move; a deliberate move later is a new key.
+     *
+     * @param array<string,mixed> $state `GET /v1/sites/{id}/region-move`.
+     */
+    public static function regionMoveKey(string $panel, string $siteId, array $state, string $region): string
+    {
+        return $panel . '-region-move-' . $siteId . '-' . strtolower((string) ($state['current_region'] ?? ''))
+            . '-' . strtolower(trim($region)) . '-' . gmdate('YmdH');
+    }
+
+    /**
+     * P7-230: move a site to the product's region, or say plainly why not.
+     *
+     * @param string $panel       Idempotency-Key prefix naming the panel.
+     * @param string $siteId      Zinn site id.
+     * @param string $wanted      The product's region code.
+     * @param bool   $paidAllowed The product allows paid moves.
+     * @return array{action:string,region:string,message:string}
+     */
+    public function moveToRegion(string $panel, string $siteId, string $wanted, bool $paidAllowed): array
+    {
+        $path = '/v1/sites/' . rawurlencode($siteId) . '/region-move';
+        $state = $this->get($path, []);
+        $plan = self::regionMovePlan($state, $wanted, $paidAllowed);
+        if ($plan['action'] === 'move') {
+            $this->post($path, ['region' => $plan['region']], self::regionMoveKey($panel, $siteId, $state, $plan['region']));
+        }
+        return $plan;
+    }
+
+    /**
+     * Integer minor units as "12.50 USD" (money is never a float).
+     */
+    public static function minorAmount(int $minor, string $currency): string
+    {
+        $zero = ['JPY', 'KRW', 'VND', 'CLP', 'ISK', 'HUF', 'TWD', 'UGX', 'XAF', 'XOF'];
+        $currency = strtoupper($currency);
+        if (in_array($currency, $zero, true)) {
+            return $minor . ' ' . $currency;
+        }
+        $sign = $minor < 0 ? '-' : '';
+        $abs = abs($minor);
+        return $sign . intdiv($abs, 100) . '.' . str_pad((string) ($abs % 100), 2, '0', STR_PAD_LEFT) . ' ' . $currency;
     }
 
     /**
