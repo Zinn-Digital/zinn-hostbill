@@ -6,6 +6,10 @@ own version in `MODULE_VERSION`, stamped from that tag at build time, and the co
 
 Newest first. Dates are UTC.
 
+## 2026-12-25
+
+- Open my control panel now signs your client straight in the first time, even before you have invited them: the module sends the billing client's email and the platform creates their account (owner of that client account only) on that first sign-on, with no email sent. Later sign-ons reuse it. An address that already belongs to another account is refused: invite that person from the dashboard instead.
+
 ## 2026-12-24
 
 - Change package moves a running site to the product's Region (last, after plan and PHP). A paid move (after the free one in 12 months, added to your Zinn statement at wholesale) starts only with **Allow paid region moves** = `yes`; otherwise it states the amount and moves nothing.

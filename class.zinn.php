@@ -610,6 +610,25 @@ class zinn extends HostingModule
     }
 
     /**
+     * The billing client's own details for a sign-on (just-in-time sign-in, PLAN-P7B r108).
+     *
+     * The platform creates the client's account from this email the first time they open
+     * their panel, when nobody is in the client account yet; it sends no email.
+     *
+     * @return array<string,string>
+     */
+    private function zinnSsoClientBody(): array
+    {
+        $data = is_array($this->client_data) ? $this->client_data : [];
+        $email = trim((string) ($data['email'] ?? ''));
+        if ($email === '') {
+            return [];
+        }
+        $name = trim(((string) ($data['firstname'] ?? '')) . ' ' . ((string) ($data['lastname'] ?? '')));
+        return ['client_email' => $email, 'client_name' => $name];
+    }
+
+    /**
      * Hand the client a one-time sign-in link into their panel.
      *
      * @return string|false
@@ -619,7 +638,7 @@ class zinn extends HostingModule
         try {
             $response = $this->zinnClient()->post(
                 '/v1/reseller/services/' . rawurlencode($this->zinnRequireSiteId()) . '/sso',
-                []
+                $this->zinnSsoClientBody()
             );
             return empty($response['url']) ? false : (string) $response['url'];
         } catch (Throwable $e) {
