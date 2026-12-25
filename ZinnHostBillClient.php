@@ -32,7 +32,7 @@ class ZinnHostBillClient
      * stamps the release version here, so the User-Agent tells us which module version
      * a panel runs. A source checkout says 'dev'.
      */
-    public const MODULE_VERSION = '1.0.68';
+    public const MODULE_VERSION = '1.0.69';
 
     /** P7-225: this module's slug in the public catalogue and its GitHub repository. */
     public const PLUGIN_SLUG = 'zinn-hostbill';
@@ -618,7 +618,9 @@ class ZinnHostBillClient
         $raw = curl_exec($ch); // php-fn-guard-ok: requireCurl() above refuses unless canCall('curl_exec').
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $transportError = curl_error($ch);
-        curl_close($ch);
+        if (PHP_VERSION_ID < 80000) {
+            curl_close($ch); // a no-op since PHP 8.0, deprecated in 8.5
+        }
 
         if ($raw === false) {
             // ⛔ Distinguishable from a refusal on purpose. "We could not reach them" and
